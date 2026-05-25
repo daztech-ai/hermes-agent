@@ -289,6 +289,42 @@ class TestSystemdServiceRefresh:
         ), "daemon-reload must not run when write was refused"
 
 
+class TestNormalizeServiceDefinition:
+    """Tests for ``_normalize_service_definition()`` — unit comparison stability."""
+
+    def test_identical_units_match(self):
+        unit = "[Service]\nExecStart=/usr/bin/python\n"
+        assert gateway_cli._normalize_service_definition(unit) == gateway_cli._normalize_service_definition(unit)
+
+    def test_trailing_whitespace_ignored(self):
+        a = "  [Service]\nExecStart=/usr/bin/python  \n"
+        b = "[Service]\nExecStart=/usr/bin/python\n"
+        assert gateway_cli._normalize_service_definition(a) == gateway_cli._normalize_service_definition(b)
+
+    def test_blank_lines_stripped(self):
+        a = "[Service]\n\nExecStart=/usr/bin/python\n\n"
+        b = "[Service]\nExecStart=/usr/bin/python\n"
+        assert gateway_cli._normalize_service_definition(a) == gateway_cli._normalize_service_definition(b)
+
+    def test_only_blank_lines_normalizes_to_empty(self):
+        assert gateway_cli._normalize_service_definition("\n\n\n") == ""
+
+    def test_leading_trailing_blank_lines_ignored(self):
+        a = "\n\n[Service]\nExecStart=/usr/bin/python\n\n\n"
+        b = "[Service]\nExecStart=/usr/bin/python\n"
+        assert gateway_cli._normalize_service_definition(a) == gateway_cli._normalize_service_definition(b)
+
+    def test_semantic_difference_detected(self):
+        a = "[Service]\nExecStart=/usr/bin/python\nTimeoutStopSec=90\n"
+        b = "[Service]\nExecStart=/usr/bin/python\nTimeoutStopSec=210\n"
+        assert gateway_cli._normalize_service_definition(a) != gateway_cli._normalize_service_definition(b)
+
+    def test_comments_not_treated_as_blank(self):
+        """Lines with only comments (starting with #) should be preserved."""
+        a = "[Service]\n# This is a comment\nExecStart=/usr/bin/python\n"
+        assert "# This is a comment" in gateway_cli._normalize_service_definition(a)
+
+
 class TestRequireServiceInstalled:
     def test_exits_with_install_hint_when_unit_missing(self, tmp_path, monkeypatch, capsys):
         unit_path = tmp_path / "hermes-gateway.service"

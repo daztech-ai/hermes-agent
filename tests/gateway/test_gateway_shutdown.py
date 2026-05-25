@@ -202,9 +202,8 @@ async def test_gateway_stop_kills_tool_subprocesses_before_adapter_disconnect_on
     with patch("gateway.status.remove_pid_file"), patch("gateway.status.write_runtime_status"):
         await runner.stop()
 
-    # First kill_all must precede the first disconnect.  (Both the eager
-    # post-interrupt cleanup and the final catch-all call _kill_tool_
-    # subprocesses, so we expect kill_all to appear twice total.)
+    # First kill_all must happen at shutdown-start, before the drain has a
+    # chance to spend the whole TimeoutStopSec budget and before disconnect.
     assert "kill_all" in call_order
     assert "disconnect" in call_order
     first_kill = call_order.index("kill_all")
@@ -213,15 +212,14 @@ async def test_gateway_stop_kills_tool_subprocesses_before_adapter_disconnect_on
         f"Tool subprocesses must be killed before adapter disconnect on "
         f"drain timeout, got order: {call_order}"
     )
-    # Defense-in-depth final cleanup still runs.
-    assert call_order.count("kill_all") >= 2
+    # Defense-in-depth post-interrupt and final cleanup still run.
+    assert call_order.count("kill_all") >= 3
 
 
 @pytest.mark.asyncio
 async def test_gateway_stop_kills_tool_subprocesses_on_graceful_path(monkeypatch):
-    """Graceful shutdown (no drain timeout) must still kill tool subprocesses
-    exactly once via the final catch-all — regression guard against
-    accidentally removing that call when refactoring."""
+    """Graceful shutdown (no drain timeout) must kill tool subprocesses at
+    shutdown-start and again via the final catch-all."""
     runner, adapter = make_restart_runner()
     adapter.disconnect = AsyncMock()
 
@@ -239,9 +237,9 @@ async def test_gateway_stop_kills_tool_subprocesses_on_graceful_path(monkeypatch
     monkeypatch.setattr(_tt, "cleanup_all_environments", lambda: None)
     monkeypatch.setattr(_bt, "cleanup_all_browsers", lambda: None)
 
-    # No running agents → drain returns immediately, no timeout, no eager cleanup.
+    # No running agents -> drain returns immediately, no timeout.
     with patch("gateway.status.remove_pid_file"), patch("gateway.status.write_runtime_status"):
         await runner.stop()
 
-    # Only the final catch-all fires on the graceful path.
-    assert kill_count == 1
+    # shutdown-start plus final catch-all fire on the graceful path.
+    assert kill_count == 2

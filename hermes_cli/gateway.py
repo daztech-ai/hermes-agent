@@ -2300,7 +2300,7 @@ WantedBy=default.target
 """
 
 def _normalize_service_definition(text: str) -> str:
-    return "\n".join(line.rstrip() for line in text.strip().splitlines())
+    return "\n".join(line.rstrip() for line in text.strip().splitlines() if line.strip())
 
 
 def _normalize_launchd_plist_for_comparison(text: str) -> str:
@@ -2366,7 +2366,7 @@ def refresh_systemd_unit_if_needed(system: bool = False) -> bool:
 
     unit_path.write_text(new_unit, encoding="utf-8")
     _run_systemctl(["daemon-reload"], system=system, check=True, timeout=30)
-    print(f"↻ Updated gateway {_service_scope_label(system)} service definition to match the current Hermes install")
+    print(f"↻ Updated gateway {_service_scope_label(system)} service definition (will apply on next restart)")
     return True
 
 

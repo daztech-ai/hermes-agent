@@ -6058,12 +6058,11 @@ class GatewayRunner:
             def _kill_tool_subprocesses(phase: str) -> None:
                 """Kill tool subprocesses + tear down terminal envs + browsers.
 
-                Called twice in the shutdown path: once eagerly after a
-                drain timeout forces agent interrupt (so we reclaim bash/
-                sleep children before systemd TimeoutStopSec escalates to
-                SIGKILL on the cgroup — #8202), and once as a final
-                catch-all at the end of _stop_impl() for the graceful
-                path or anything respawned mid-teardown.
+                Called at the start of shutdown so terminal children cannot
+                keep an active turn alive until systemd escalates to SIGKILL
+                on the cgroup (#8202), again after any drain timeout forces
+                agent interrupt, and once as a final catch-all at the end of
+                _stop_impl() for anything respawned mid-teardown.
 
                 All steps are best-effort; exceptions are swallowed so
                 one subsystem's failure doesn't block the rest.
@@ -6100,6 +6099,15 @@ class GatewayRunner:
 
             self._running = False
             self._draining = True
+
+            # Kill terminal/tool subprocesses immediately. Waiting for the
+            # drain timeout lets long-running bash/sleep children keep the
+            # agent turn alive until systemd kills the whole cgroup.
+            _kill_tool_subprocesses("shutdown-start")
+            logger.info(
+                "Shutdown phase: shutdown-start tool kill done at +%.2fs",
+                _phase_elapsed(),
+            )
 
             # Notify all chats with active agents BEFORE draining.
             # Adapters are still connected here, so messages can be sent.

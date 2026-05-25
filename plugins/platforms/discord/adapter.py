@@ -964,16 +964,30 @@ class DiscordAdapter(BasePlatformAdapter):
     def _command_sync_state_key(self, app_id: Any) -> str:
         return str(app_id or "unknown")
 
+    # Schema version for the sync fingerprint payload.  Increment this when
+    # the fingerprint logic changes in a way that should trigger a one-time
+    # resync (e.g. adding hermes_source tracking).  Kept intentionally
+    # private — external code should never need to read it.
+    _DISCORD_COMMAND_SYNC_SCHEMA_VERSION = 2
+
     def _desired_command_sync_fingerprint(self) -> str:
         tree = self._client.tree if self._client else None
         desired = []
         if tree is not None:
-            desired = [
-                self._canonicalize_app_command_payload(command.to_dict(tree))
-                for command in tree.get_commands()
-            ]
+            for command in tree.get_commands():
+                payload = self._canonicalize_app_command_payload(command.to_dict(tree))
+                # Include Hermes-side provenance so auto-registered and
+                # manually-registered commands produce different fingerprints.
+                callback = getattr(command, "callback", None)
+                hermes_source = getattr(callback, "__hermes_slash_source__", "manual")
+                payload["_hermes_source"] = hermes_source
+                desired.append(payload)
         desired.sort(key=lambda item: (item.get("type", 1), item.get("name", "")))
-        payload = json.dumps(desired, sort_keys=True, separators=(",", ":"))
+        payload = json.dumps(
+            {"schema_version": self._DISCORD_COMMAND_SYNC_SCHEMA_VERSION, "commands": desired},
+            sort_keys=True,
+            separators=(",", ":"),
+        )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     def _command_sync_skip_reason(self, app_id: Any, fingerprint: str) -> Optional[str]:
@@ -3242,8 +3256,14 @@ class DiscordAdapter(BasePlatformAdapter):
         # This ensures new commands added to COMMAND_REGISTRY in
         # hermes_cli/commands.py automatically appear as Discord slash
         # commands without needing a manual entry here.
-        def _build_auto_slash_command(_name: str, _description: str, _args_hint: str = ""):
-            """Build a discord.app_commands.Command that proxies to _run_simple_slash."""
+        def _build_auto_slash_command(_name: str, _description: str, _args_hint: str = "", _source: str = "auto"):
+            """Build a discord.app_commands.Command that proxies to _run_simple_slash.
+
+            The ``_source`` parameter marks the command's provenance for
+            fingerprinting: ``\"auto\"`` for COMMAND_REGISTRY auto-registration,
+            ``\"plugin\"`` for plugin-registered commands.
+            Manually-decorated ``@tree.command`` handlers default to ``\"manual\"``.
+            """
             discord_name = _name.lower()[:32]
             desc = (_description or f"Run /{_name}")[:100]
             has_args = bool(_args_hint)
@@ -3268,11 +3288,15 @@ class DiscordAdapter(BasePlatformAdapter):
 
                 handler = _make_simple_handler(_name)
 
-            return discord.app_commands.Command(
+            cmd = discord.app_commands.Command(
                 name=discord_name,
                 description=desc,
                 callback=handler,
             )
+            # Tag the command with its provenance so the fingerprint can
+            # distinguish auto-registered from manually-registered commands.
+            cmd.callback.__hermes_slash_source__ = _source  # type: ignore[attr-defined]
+            return cmd
 
         already_registered: set[str] = set()
         try:
@@ -3328,6 +3352,7 @@ class DiscordAdapter(BasePlatformAdapter):
                     plugin_name,
                     plugin_desc,
                     plugin_args_hint,
+                    _source="plugin",
                 )
                 try:
                     tree.add_command(auto_cmd)
