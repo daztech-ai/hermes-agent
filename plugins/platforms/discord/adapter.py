@@ -3112,6 +3112,132 @@ class DiscordAdapter(BasePlatformAdapter):
         async def slash_background(interaction: discord.Interaction, prompt: str):
             await self._run_simple_slash(interaction, f"/background {prompt}", "Background task started~")
 
+        # ═══════════════════════════════════════════════════════════════
+        # Daztech Agentic OS — enhanced Discord slash commands
+        # These replace barebones auto-registered commands with proper UX.
+        # ═══════════════════════════════════════════════════════════════
+
+        @tree.command(name="goal", description="Set or manage a standing goal Hermes works on across turns")
+        @discord.app_commands.describe(
+            action="What to do: set a goal, check status, pause, resume, or clear",
+            text="The goal text (only needed when setting a new goal)",
+        )
+        @discord.app_commands.choices(action=[
+            discord.app_commands.Choice(name="📋 status — show current goal", value="status"),
+            discord.app_commands.Choice(name="⏸️ pause — pause active goal", value="pause"),
+            discord.app_commands.Choice(name="▶️ resume — resume paused goal", value="resume"),
+            discord.app_commands.Choice(name="🗑️ clear — clear goal", value="clear"),
+        ])
+        async def slash_goal(interaction: discord.Interaction, action: str = "", text: str = ""):
+            if action:
+                cmd = f"/goal {action}"
+            elif text:
+                cmd = f"/goal {text}"
+            else:
+                cmd = "/goal status"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="subgoal", description="Add or manage extra criteria on the active goal")
+        @discord.app_commands.describe(
+            action="What to do: add, remove, clear, or list subgoals",
+            text="Subgoal text (for add) or number (for remove)",
+        )
+        @discord.app_commands.choices(action=[
+            discord.app_commands.Choice(name="➕ add — add a subgoal", value="add"),
+            discord.app_commands.Choice(name="➖ remove — remove subgoal by number", value="remove"),
+            discord.app_commands.Choice(name="🗑️ clear — remove all subgoals", value="clear"),
+            discord.app_commands.Choice(name="📋 list — show subgoals", value="list"),
+        ])
+        async def slash_subgoal(interaction: discord.Interaction, action: str = "", text: str = ""):
+            if action == "add" and text:
+                cmd = f"/subgoal {text}"
+            elif action == "remove" and text:
+                cmd = f"/subgoal remove {text}"
+            elif action:
+                cmd = f"/subgoal {action}"
+            else:
+                cmd = "/subgoal"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="agents", description="Show active agents and running tasks")
+        async def slash_agents(interaction: discord.Interaction):
+            await self._run_simple_slash(interaction, "/agents")
+
+        @tree.command(name="sessions", description="Browse and resume previous sessions")
+        @discord.app_commands.describe(name="Session name or ID to resume (leave empty to browse)")
+        async def slash_sessions(interaction: discord.Interaction, name: str = ""):
+            cmd = f"/sessions {name}".strip() if name else "/sessions"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="fast", description="Toggle priority/fast processing mode")
+        @discord.app_commands.describe(mode="Fast mode: normal, fast, or check status")
+        @discord.app_commands.choices(mode=[
+            discord.app_commands.Choice(name="⚡ fast — enable fast mode", value="fast"),
+            discord.app_commands.Choice(name="🐢 normal — disable fast mode", value="normal"),
+            discord.app_commands.Choice(name="📊 status — check current", value="status"),
+            discord.app_commands.Choice(name="✅ on — enable", value="on"),
+            discord.app_commands.Choice(name="❌ off — disable", value="off"),
+        ])
+        async def slash_fast(interaction: discord.Interaction, mode: str = ""):
+            cmd = f"/fast {mode}".strip() if mode else "/fast status"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="yolo", description="Toggle command approval bypass (skip dangerous command prompts)")
+        @discord.app_commands.describe(mode="Enable or disable YOLO mode")
+        @discord.app_commands.choices(mode=[
+            discord.app_commands.Choice(name="✅ on — skip approval prompts", value="on"),
+            discord.app_commands.Choice(name="❌ off — require approval", value="off"),
+            discord.app_commands.Choice(name="📊 status — check current", value="status"),
+        ])
+        async def slash_yolo(interaction: discord.Interaction, mode: str = ""):
+            cmd = f"/yolo {mode}".strip() if mode else "/yolo status"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="branch", description="Branch current session into a new named session")
+        @discord.app_commands.describe(name="Name for the branched session (optional)")
+        async def slash_branch(interaction: discord.Interaction, name: str = ""):
+            cmd = f"/branch {name}".strip() if name else "/branch"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="fork", description="Fork current session (alias for /branch)")
+        @discord.app_commands.describe(name="Name for the forked session (optional)")
+        async def slash_fork(interaction: discord.Interaction, name: str = ""):
+            cmd = f"/fork {name}".strip() if name else "/fork"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="rollback", description="List or restore filesystem checkpoints")
+        @discord.app_commands.describe(n="Checkpoint number to restore (leave empty to list available)")
+        async def slash_rollback(interaction: discord.Interaction, n: int = 0):
+            if n > 0:
+                cmd = f"/rollback {n}"
+            else:
+                cmd = "/rollback"
+            await self._run_simple_slash(interaction, cmd)
+
+        @tree.command(name="kanban", description="Multi-profile collaboration board (tasks, links, comments)")
+        @discord.app_commands.describe(
+            action="Board action",
+            args="Additional arguments (task name, description, etc.)",
+        )
+        @discord.app_commands.choices(action=[
+            discord.app_commands.Choice(name="📊 status — board overview", value="status"),
+            discord.app_commands.Choice(name="📋 list — show tasks", value="list"),
+            discord.app_commands.Choice(name="➕ create — new task", value="create"),
+            discord.app_commands.Choice(name="👁️ show — task details", value="show"),
+            discord.app_commands.Choice(name="✅ complete — mark done", value="complete"),
+            discord.app_commands.Choice(name="📎 link — link tasks", value="link"),
+            discord.app_commands.Choice(name="💬 comment — add comment", value="comment"),
+            discord.app_commands.Choice(name="📦 archive — archive task", value="archive"),
+        ])
+        async def slash_kanban(interaction: discord.Interaction, action: str = "", args: str = ""):
+            if action and args:
+                cmd = f"/kanban {action} {args}"
+            elif action:
+                cmd = f"/kanban {action}"
+            else:
+                cmd = "/kanban status"
+            await self._run_simple_slash(interaction, cmd)
+
         # ── Auto-register any gateway-available commands not yet on the tree ──
         # This ensures new commands added to COMMAND_REGISTRY in
         # hermes_cli/commands.py automatically appear as Discord slash
