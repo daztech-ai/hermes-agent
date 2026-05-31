@@ -1213,7 +1213,13 @@ def run_conversation(
                 # unless the active provider needs it) so the fallback request
                 # isn't sent with stale, primary-shaped reasoning fields.
                 agent._reapply_reasoning_echo_for_provider(api_messages)
-                api_kwargs = agent._build_api_kwargs(api_messages)
+                # ── Model routing (Flash/Pro) ──────────────────────────
+                _routed_orig, _routed_route = agent._route_model_for_task()
+                try:
+                    api_kwargs = agent._build_api_kwargs(api_messages)
+                finally:
+                    if _routed_route is not None:
+                        agent.model, agent.provider = _routed_orig
                 if agent._force_ascii_payload:
                     _sanitize_structure_non_ascii(api_kwargs)
                 if agent.api_mode == "codex_responses":

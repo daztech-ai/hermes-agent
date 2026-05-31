@@ -1047,6 +1047,16 @@ def init_agent(
         _agent_cfg = _load_agent_config()
     except Exception:
         _agent_cfg = {}
+    # ── Model routing (Flash/Pro task-type-based routing) ──────────────
+    try:
+        from agent.model_router import load_router_from_config
+        agent._model_router = load_router_from_config(_agent_cfg)
+        agent._model_routing_enabled = (
+            _agent_cfg.get("model_routing", {}).get("enabled", True)
+        )
+    except Exception:
+        agent._model_router = None
+        agent._model_routing_enabled = False
     try:
         agent._tool_guardrails = ToolCallGuardrailController(
             ToolCallGuardrailConfig.from_mapping(

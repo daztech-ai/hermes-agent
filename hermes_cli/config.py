@@ -674,6 +674,19 @@ DEFAULT_CONFIG = {
     "providers": {},
     "fallback_providers": [],
     "credential_pool_strategies": {},
+    # ── Model Routing (Flash/Pro task-type-based routing) ──────────────
+    # Routes low-risk agent steps to cheap/fast Flash model and reserves
+    # the expensive Pro model for complex reasoning. See agent/model_router.py.
+    "model_routing": {
+        "enabled": True,
+        "flash_model": "deepseek-v4-flash",
+        "pro_model": "deepseek-v4-pro",
+        "flash_provider": "deepseek",
+        "pro_provider": "deepseek",
+        "require_pro_reason": True,
+        "escalation_enabled": True,
+        "audit_enabled": True,
+    },
     "toolsets": ["hermes-cli"],
     "agent": {
         "max_turns": 90,

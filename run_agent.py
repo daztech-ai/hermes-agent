@@ -4092,6 +4092,30 @@ class AIAgent:
         from agent.chat_completion_helpers import build_api_kwargs
         return build_api_kwargs(self, api_messages)
 
+    def _route_model_for_task(self, task_type=None, *, force_pro=False, reason=""):
+        """Apply model routing for a task. Returns True if the model was swapped.
+
+        When model_routing is enabled, swaps ``self.model`` (and optionally
+        ``self.provider``) based on task_type.  Callers should save/restore
+        the original model around the API call.
+
+        Returns the original model name so callers can restore it.
+        """
+        _orig = (self.model, self.provider)
+        router = getattr(self, "_model_router", None)
+        enabled = getattr(self, "_model_routing_enabled", False)
+        if not router or not enabled:
+            return _orig, None
+
+        from agent.model_router import TaskType
+        tt = task_type if isinstance(task_type, TaskType) else TaskType.DEFAULT
+
+        route = router.route(tt, force_pro=force_pro, reason=reason)
+        self.model = route.model
+        if route.provider:
+            self.provider = route.provider
+        return _orig, route
+
     def _supports_reasoning_extra_body(self) -> bool:
         """Return True when reasoning extra_body is safe to send for this route/model.
 

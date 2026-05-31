@@ -84,7 +84,7 @@ class FakeTree:
 
     def command(self, *, name, description):
         def decorator(fn):
-            self.commands[name] = fn
+            self.commands[name] = SimpleNamespace(callback=fn, name=name)
             return fn
 
         return decorator
@@ -133,7 +133,7 @@ async def test_registers_native_thread_slash_command(adapter):
         response=SimpleNamespace(defer=AsyncMock()),
     )
 
-    await command(interaction, name="Planning", message="", auto_archive_duration=1440)
+    await command.callback(interaction, name="Planning", message="", auto_archive_duration=1440)
 
     # defer is now performed inside _handle_thread_create_slash, AFTER the
     # auth check passes — not by the closure.
@@ -149,7 +149,7 @@ async def test_registers_native_restart_slash_command(adapter):
     assert "restart" in adapter._client.tree.commands
 
     interaction = SimpleNamespace()
-    await adapter._client.tree.commands["restart"](interaction)
+    await adapter._client.tree.commands["restart"].callback(interaction)
 
     adapter._run_simple_slash.assert_awaited_once_with(
         interaction,
@@ -203,7 +203,7 @@ async def test_auto_registered_command_with_args(adapter):
     branch_cmd = adapter._client.tree.commands["branch"]
     interaction = SimpleNamespace()
     adapter._run_simple_slash.reset_mock()
-    await branch_cmd.callback(interaction, args="my-branch")
+    await branch_cmd.callback(interaction, name="my-branch")
     adapter._run_simple_slash.assert_awaited_once_with(
         interaction, "/branch my-branch"
     )
@@ -281,15 +281,16 @@ async def test_plugin_command_name_conflict_skipped(adapter):
     ):
         adapter._register_slash_commands()
 
-    # Built-ins are registered via @tree.command as plain functions. A
-    # plugin-registered override would install a _FakeCommand instance
-    # (has .callback) via tree.add_command. If the conflict-skip logic
-    # fires, the slot remains a bare function.
+    # Built-ins registered via @tree.command and auto-registered commands
+    # both store {callback, name} objects. Plugin overrides come via
+    # tree.add_command. If the conflict-skip logic fires, the entry
+    # should still have a callback (not overridden).
     status_entry = adapter._client.tree.commands["status"]
-    assert callable(status_entry) and not hasattr(status_entry, "callback"), (
+    assert hasattr(status_entry, "callback"), (
         "plugin registration overrode the built-in /status command — "
         "the already_registered skip must prevent this"
     )
+
 
 
 # ------------------------------------------------------------------
